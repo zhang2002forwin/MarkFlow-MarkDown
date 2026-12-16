@@ -1,0 +1,92 @@
+{
+  "name": "mojian-markflow",
+  "version": "1.0.0",
+  "description": "墨笺 MarkFlow — 一款专注本地写作的 Typora 风格 Markdown 桌面编辑器",
+  "main": "electron/main.mjs",
+  "type": "module",
+  "private": true,
+  "author": "MarkFlow",
+  "license": "MIT",
+  "scripts": {
+    "prepare:assets": "node scripts/prepare-assets.mjs",
+    "dev": "npm run prepare:assets && node scripts/dev.mjs",
+    "build": "npm run prepare:assets && vite build",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "pack": "npm run build && electron-builder --win --x64 --dir && node scripts/post-pack.mjs",
+    "dist": "npm run build && electron-builder --win --x64 --dir && node scripts/post-pack.mjs && electron-builder --win --x64 --prepackaged release/win-unpacked",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.7.1",
+    "@codemirror/lang-markdown": "^6.3.1",
+    "@codemirror/language": "^6.10.8",
+    "@codemirror/language-data": "^6.5.1",
+    "@codemirror/search": "^6.5.8",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.36.1",
+    "@fontsource/jetbrains-mono": "^5.1.1",
+    "@fontsource/lora": "^5.1.0",
+    "@fontsource/open-sans": "^5.1.0",
+    "@lezer/highlight": "^1.2.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "codemirror": "^6.0.1",
+    "electron": "^32.3.3",
+    "electron-builder": "^25.1.8",
+    "lucide-react": "^0.468.0",
+    "playwright-core": "^1.49.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.7.2",
+    "vditor": "^3.11.3",
+    "vite": "^6.0.7"
+  },
+  "build": {
+    "appId": "com.mojian.markflow",
+    "productName": "MarkFlow",
+    "copyright": "Copyright © 2026 MarkFlow",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "executableName": "MarkFlow",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "墨笺 MarkFlow",
+      "installerLanguages": ["zh_CN"],
+      "language": "2052",
+      "artifactName": "MarkFlow-Setup-${version}.${ext}"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown", "mdown", "mkd"],
+        "name": "Markdown Document",
+        "description": "Markdown 文档",
+        "role": "Editor"
+      }
+    ]
+  }
+}

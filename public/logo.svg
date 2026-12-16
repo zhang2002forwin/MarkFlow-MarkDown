@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="墨笺 MarkFlow">
+  <defs>
+    <linearGradient id="mf-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6f9dff"/>
+      <stop offset="0.5" stop-color="#3b6ee8"/>
+      <stop offset="1" stop-color="#2643b0"/>
+    </linearGradient>
+    <linearGradient id="mf-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#mf-bg)"/>
+  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#mf-sheen)"/>
+  <rect x="3.9" y="3.9" width="56.2" height="56.2" rx="14.1" fill="none" stroke="#ffffff" stroke-opacity="0.3" stroke-width="1.8"/>
+  <g transform="translate(14.6 14.8) scale(1.46)" fill="none" stroke="#ffffff" stroke-width="1.72" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/>
+    <path d="M16 8 2 22"/>
+    <path d="M17.5 15H9"/>
+  </g>
+  <circle cx="47.5" cy="47.5" r="3.2" fill="#ffffff" fill-opacity="0.92"/>
+  <circle cx="40.6" cy="50.6" r="1.7" fill="#ffffff" fill-opacity="0.6"/>
+</svg>
