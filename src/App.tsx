@@ -321,6 +321,11 @@ export function App() {
       } catch {
         live = null;
       }
+      // 即时渲染的往返序列化会规范化部分 Markdown 语法，
+      // 若与保存内容的规范形式一致，说明用户并未编辑，仍以磁盘原文为准。
+      if (live !== null && live === ir.canonicalizeMarkdown(stored.savedContent)) {
+        live = stored.savedContent;
+      }
     } else if (m === 'source' && source.isMounted) {
       live = source.getValue();
     }
@@ -403,7 +408,13 @@ export function App() {
         onChange: (value) => {
           const id = activeIdRef.current;
           if (!id || modeRef.current !== 'ir') return;
-          setTabs((prev) => prev.map((tab) => (tab.id === id && tab.content !== value ? { ...tab, content: value } : tab)));
+          const stored = tabsRef.current.find((tab) => tab.id === id);
+          // 编辑后若内容与保存内容在编辑器规范化后等价（例如撤销回原文），则视为未修改
+          const content =
+            stored && value === ir.canonicalizeMarkdown(stored.savedContent) ? stored.savedContent : value;
+          setTabs((prev) =>
+            prev.map((tab) => (tab.id === id && tab.content !== content ? { ...tab, content } : tab)),
+          );
         },
         onError: (message) => toast(`编辑器提示：${message}`, 'error'),
       },
@@ -439,8 +450,13 @@ export function App() {
 
     if (prev.id && prev.id === doc.id && prev.mode !== mode && prev.mode !== 'preview') {
       // 同一文档在可编辑视图间切换：以控制器中的实时内容为准
-      if (prev.mode === 'ir' && ir.isReady) targetContent = ir.getMarkdown();
-      else if (prev.mode === 'source' && source.isMounted) targetContent = source.getValue();
+      if (prev.mode === 'ir' && ir.isReady) {
+        targetContent = ir.getMarkdown();
+        // 未编辑时保留磁盘原文，避免编辑器往返序列化改写文档格式
+        if (targetContent === ir.canonicalizeMarkdown(doc.savedContent)) targetContent = doc.savedContent;
+      } else if (prev.mode === 'source' && source.isMounted) {
+        targetContent = source.getValue();
+      }
       if (targetContent !== doc.content) {
         const docId = doc.id;
         setTabs((prevTabs) =>
@@ -450,9 +466,14 @@ export function App() {
     } else if (prev.id && prev.id !== doc.id && prev.mode !== 'preview') {
       // 离开上一标签页：写回其未同步的内容
       const prevId = prev.id;
+      const prevTab = tabsRef.current.find((tab) => tab.id === prevId);
       let live: string | null = null;
-      if (prev.mode === 'ir' && ir.isReady) live = ir.getMarkdown();
-      else if (prev.mode === 'source' && source.isMounted) live = source.getValue();
+      if (prev.mode === 'ir' && ir.isReady) {
+        live = ir.getMarkdown();
+        if (prevTab && live === ir.canonicalizeMarkdown(prevTab.savedContent)) live = prevTab.savedContent;
+      } else if (prev.mode === 'source' && source.isMounted) {
+        live = source.getValue();
+      }
       if (live !== null) {
         setTabs((prevTabs) =>
           prevTabs.map((tab) => (tab.id === prevId && tab.content !== live ? { ...tab, content: live } : tab)),

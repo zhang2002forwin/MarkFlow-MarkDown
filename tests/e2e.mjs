@@ -601,6 +601,39 @@ await step('侧边栏新建文件：输入名称后在文件夹中创建并打�
   await page.waitForTimeout(500);
 });
 
+await step('打开未编辑的文件：不误判为未保存，关闭不弹确认，源码保留原文', async () => {
+  const untouchedPath = path.join(vault, 'untouched.md');
+  const raw = '- [ ] 待办事项\n- [x] 已完成事项\n\n| 列 A | 列 B |\n| --- | --- |\n| 1 | 2 |\n';
+  fs.writeFileSync(untouchedPath, raw, 'utf8');
+  await stubOpenDialog([untouchedPath]);
+  await clickMenu('文件', '打开文件…');
+  await waitFor(async () => (await activeTabTitle()) === 'untouched.md', { label: '打开 untouched.md' });
+  await page.waitForSelector('.ir-surface.visible .vditor-ir > .vditor-reset', { timeout: 10000 });
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator('.tab.active .tab-dirty').count(), 0, '刚打开的文件不应标记为未保存');
+  assert.ok(!(await page.title()).startsWith('●'), '窗口标题不应出现未保存标记');
+  // 切到源代码视图：未编辑时应展示磁盘原文，而不是 Lute 往返序列化后的文本
+  await setMode('源代码');
+  await page.waitForSelector('.cm-content', { timeout: 5000 });
+  const sourceText = await page.evaluate(() =>
+    [...document.querySelectorAll('.cm-content .cm-line')].map((el) => el.textContent).join('\n'),
+  );
+  assert.equal(sourceText, raw, '未编辑时源代码视图应保留磁盘原文');
+  await setMode('即时渲染');
+  await page.waitForSelector('.vditor-ir > .vditor-reset', { timeout: 8000 });
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('.tab.active .tab-dirty').count(), 0, '视图往返后仍不应标记为未保存');
+  // 关闭标签页：不应弹出保存确认框
+  await page.locator('.tab.active .tab-close').click();
+  await waitFor(async () => (await activeTabTitle()) !== 'untouched.md', { label: '未编辑标签页直接关闭' });
+  assert.equal(await page.locator('.modal-overlay').count(), 0, '未编辑文件关闭时不应弹出确认框');
+  assert.equal(fs.readFileSync(untouchedPath, 'utf8'), raw, '未编辑文件的磁盘内容不应被改写');
+  // 回到主测试文档，保持后续步骤状态
+  await page.locator('.tab', { hasText: 'typora-like.md' }).click();
+  await waitFor(async () => (await activeTabTitle()) === 'typora-like.md', { label: '回到主测试文档' });
+  await page.waitForTimeout(500);
+});
+
 await step('导出 HTML：生成独立网页，含内联样式与图片 data URL', async () => {
   if ((await activeTabTitle()) !== 'typora-like.md') {
     await page.locator('.tab', { hasText: 'typora-like.md' }).click();

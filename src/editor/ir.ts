@@ -169,6 +169,45 @@ export class IrController {
     return value.trim() === '' ? '' : value;
   }
 
+  private canonCache = new Map<string, string>();
+
+  /**
+   * 将任意 Markdown 经由 Vditor 自己的 Lute 管线（Md → IR DOM → Md）转换为
+   * 编辑器 getMarkdown() 所采用的规范形式。
+   *
+   * Lute 在往返序列化时会规范化部分语法（例如任务列表 `- [ ]` 的空格与 `[x]`→`[X]`、
+   * 表格分隔线 `---`→`-`、补齐末尾换行、front matter 后的空行等），因此打开文件后
+   * 即使用户没有做任何编辑，getMarkdown() 的结果也可能与磁盘原文不同。
+   * 用规范形式与原文比较，才能准确判断文档是否真的被修改过。
+   */
+  canonicalizeMarkdown(markdown: string): string {
+    const cached = this.canonCache.get(markdown);
+    if (cached !== undefined) return cached;
+    const v = this.instance;
+    if (!v) return this.normalizeMarkdown(markdown);
+    let result: string;
+    try {
+      const lute = (v as unknown as {
+        vditor?: {
+          lute?: {
+            Md2VditorIRDOM?: (md: string) => string;
+            VditorIRDOM2Md?: (dom: string) => string;
+          };
+        };
+      }).vditor?.lute;
+      if (typeof lute?.Md2VditorIRDOM === 'function' && typeof lute?.VditorIRDOM2Md === 'function') {
+        result = this.normalizeMarkdown(lute.VditorIRDOM2Md(lute.Md2VditorIRDOM(markdown || '')));
+      } else {
+        result = this.normalizeMarkdown(markdown);
+      }
+    } catch {
+      result = this.normalizeMarkdown(markdown);
+    }
+    if (this.canonCache.size >= 16) this.canonCache.clear();
+    this.canonCache.set(markdown, result);
+    return result;
+  }
+
   getMarkdown(): string {
     if (!this.instance || !this.ready) return '';
     try {
