@@ -54,7 +54,7 @@ npm run test:e2e     # Playwright + Electron 端到端冒烟测试（26 个场�
 
 ```bash
 npm run pack         # 生成免安装目录版：release/win-unpacked/MarkFlow.exe
-npm run dist         # 生成 NSIS 安装包：release/MarkFlow-Setup-1.0.0.exe
+npm run dist         # 生成 NSIS 安装包：release/MarkFlow-Setup-1.0.1.exe
 ```
 
 说明：
