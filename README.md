@@ -60,7 +60,7 @@ npm run dist         # 生成 NSIS 安装包：release/MarkFlow-Setup-1.0.1.exe
 说明：
 
 - 打包配置在 `package.json` 的 `build` 字段，应用图标为 `build/icon.ico`（含 16–256 多尺寸 PNG 帧）与 `build/icon.png`。
-- 由于打包环境下 `rcedit` 修改刚生成的 186MB 可执行文件可能被安全软件瞬时锁定（`Unable to commit changes`），配置中关闭了 electron-builder 内置的 `signAndEditExecutable`，改由 `scripts/post-pack.mjs` 在打包完成后带间隔重试写入图标与版本信息（`pack` / `dist` 脚本已自动串联）。
+- 由于打包环境下 `rcedit` 修改刚生成的 186MB 可执行文件可能被安全软件瞬时锁定（`Unable to commit changes`），配置中关闭了 electron-builder 内置的 `signAndEditExecutable`，改由 `scripts/post-pack.mjs` 在打包完成后带间隔重试写入图标与版本信息（`pack` / `dist` 脚本已自动串联）；配置代码签名证书后，`post-pack.mjs` 还会在写入图标之后给 `MarkFlow.exe` 签名（见下方“代码签名”）。
 - 如果 `release/win-unpacked` 被其他进程（如杀毒扫描或未退出的旧版程序）占用导致打包失败，可换一个输出目录打包，再用 `--prepackaged` 生成安装包，最后把安装包移回 `release/`：
 
 ```bash
@@ -74,6 +74,44 @@ npx electron-builder --win --x64 --prepackaged release-next/win-unpacked -c.dire
 npm i --no-save sharp
 node scripts/make-icon.mjs
 ```
+
+### 代码签名（可选，消除“未知发布者” / SmartScreen 提示）
+
+未配置证书时打出的安装包没有数字签名，Windows 会显示“未知发布者”，从网络下载后还可能触发 SmartScreen 的“Windows 已保护你的电脑”。准备受信任的代码签名证书（OV/EV 证书、USB 令牌或云签名服务）后，`scripts/post-pack.mjs` 会在写完图标与版本信息后调用 `scripts/sign-exe.mjs` 给 `MarkFlow.exe` 签名，electron-builder 随后自动给卸载器与 NSIS 安装包签名（`signAndEditExecutable: false` 只关闭内置 rcedit 改写，不影响安装包签名）。
+
+**方式一：PFX/P12 证书（推荐）**
+
+```powershell
+$env:CSC_LINK = "D:\certs\markflow-codesign.pfx"   # 也支持 pfx 内容的 base64 或 WIN_CSC_LINK
+$env:CSC_KEY_PASSWORD = "证书密码"                  # 也支持 WIN_CSC_KEY_PASSWORD
+npm run dist
+```
+
+**方式二：证书库中的证书（USB 令牌需先装好驱动并插入）**
+
+在 `package.json` 的 `build.win` 中加入证书指纹（必须是配置项，electron-builder 不读取环境变量里的指纹）：
+
+```json
+"certificateSha1": "证书的 40 位 SHA-1 指纹"
+```
+
+然后执行 `npm run dist`；`scripts/sign-exe.mjs` 也识别 `build.win.certificateSha1`（或 `WIN_CSC_SHA1` 环境变量）给 `MarkFlow.exe` 签名。
+
+**校验签名**
+
+```powershell
+node scripts/sign-exe.mjs --verify release\MarkFlow-Setup-1.0.1.exe
+```
+
+也可在 PowerShell 中查看：`Get-AuthenticodeSignature .\release\MarkFlow-Setup-1.0.1.exe | Format-List Status,SignerCertificate`。发布前如需给已生成的文件补签，可直接运行 `node scripts/sign-exe.mjs release\MarkFlow-Setup-1.0.1.exe`。
+
+说明：
+
+- 时间戳服务默认 `http://timestamp.digicert.com`（RFC 3161），网络不稳定时可用环境变量 `WIN_CSC_TIMESTAMP_URL` 换成其他 RFC 3161 地址（如 `http://ts.ssl.com`、`http://timestamp.sectigo.com`）。
+- `signtool.exe` 查找顺序：环境变量 `SIGNTOOL_PATH` → Windows SDK → electron-builder 缓存（本机未装 SDK 时使用缓存中的 `winCodeSign-2.6.0\windows-10\x64\signtool.exe` 即可）。
+- 只有受信任 CA 颁发的公开证书才会让 Windows 显示有效发布者；自签名证书仍会提示“未知发布者”。
+- 新证书（尤其 OV）需要一段时间的下载信誉才能完全消除 SmartScreen 对安装包的拦截，EV 证书或 Azure Trusted Signing 建立信誉更快；Azure Trusted Signing 等云签名服务可通过 electron-builder 的 `win.sign` 钩子或 `win.azureSignOptions` 接入。
+- 当前未开启 `build.win.forceCodeSigning`：证书配置缺失时会正常产出未签名包；证书就绪后可在 `build.win` 中加上 `"forceCodeSigning": true`，避免漏签。
 
 ## 目录结构
 
@@ -97,7 +135,8 @@ scripts/
   prepare-assets.mjs  复制 Vditor 静态资源到 public/vditor/dist
   dev.mjs             开发启动脚本
   make-icon.mjs       由 logo.svg 生成 icon.ico / icon.png
-  post-pack.mjs       打包后写入图标与版本信息（带重试）
+  post-pack.mjs       打包后写入图标与版本信息（带重试），并在配置证书时触发签名
+  sign-exe.mjs        可执行文件代码签名 / 签名校验（支持 PFX、证书库指纹、signtool 自动查找）
 tests/
   e2e.mjs             端到端冒烟测试
   artifacts/          测试截图

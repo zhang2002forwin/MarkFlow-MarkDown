@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { signFile } from './sign-exe.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -80,5 +81,14 @@ for (let attempt = 1; attempt <= 12; attempt += 1) {
 
 if (!ok) {
   console.error('写入应用图标与版本信息失败');
+  process.exit(1);
+}
+
+// 写图标/版本信息会改变 exe 内容，必须在 rcedit 之后再做代码签名；
+// 未配置证书时 signFile 会跳过，不影响普通打包。
+try {
+  signFile(exePath);
+} catch (error) {
+  console.error(`应用签名失败：${error.message}`);
   process.exit(1);
 }
