@@ -54,7 +54,7 @@ npm run test:e2e     # Playwright + Electron 端到端冒烟测试（27 个场�
 
 ```bash
 npm run pack         # 生成免安装目录版：release/win-unpacked/MarkFlow.exe
-npm run dist         # 生成 NSIS 安装包：release/MarkFlow-Setup-1.0.1.exe
+npm run dist         # 生成 NSIS 安装包：release/MarkFlow-Setup-1.0.2.exe
 ```
 
 说明：
@@ -100,10 +100,10 @@ npm run dist
 **校验签名**
 
 ```powershell
-node scripts/sign-exe.mjs --verify release\MarkFlow-Setup-1.0.1.exe
+node scripts/sign-exe.mjs --verify release\MarkFlow-Setup-1.0.2.exe
 ```
 
-也可在 PowerShell 中查看：`Get-AuthenticodeSignature .\release\MarkFlow-Setup-1.0.1.exe | Format-List Status,SignerCertificate`。发布前如需给已生成的文件补签，可直接运行 `node scripts/sign-exe.mjs release\MarkFlow-Setup-1.0.1.exe`。
+也可在 PowerShell 中查看：`Get-AuthenticodeSignature .\release\MarkFlow-Setup-1.0.2.exe | Format-List Status,SignerCertificate`。发布前如需给已生成的文件补签，可直接运行 `node scripts/sign-exe.mjs release\MarkFlow-Setup-1.0.2.exe`。
 
 说明：
 

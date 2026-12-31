@@ -1,6 +1,6 @@
 {
   "name": "mojian-markflow",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "墨笺 MarkFlow — 一款专注本地写作的 Typora 风格 Markdown 桌面编辑器",
   "main": "electron/main.mjs",
   "type": "module",
