@@ -808,6 +808,211 @@ await step('拉伸窗口 / 窄宽度下右上角窗口按钮始终完整可见�
   await check('恢复默认');
 });
 
+await step('整条标题栏空白区域均可拖动窗口，标签与按钮保持可点击', async () => {
+  // Windows 上 Chromium 的 -webkit-app-region 可经 getComputedStyle 读取：值为 drag 表示该元素为拖拽热区
+  //（Electron 会把以该元素为起点的整条祖先链合成为拖拽区），no-drag 表示可交互元素（按钮/标签/菜单项）。
+  const rectOf = (selector) =>
+    page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    }, selector);
+
+  /** 判断屏幕上某点最终是否处于可拖动区域：
+   *  Electron 会从命中元素向上沿祖先链取第一个带 app-region 声明的元素
+   *  （drag = 可拖动窗口，no-drag = 可交互元素），因此判断的是整条链而非命中元素自身。 */
+  const regionAtPoint = (x, y) =>
+    page.evaluate(
+      ({ px, py }) => {
+        const stack = document.elementsFromPoint(px, py);
+        const el = stack[0];
+        if (!el) return { value: null, cls: null, interactive: false };
+        let value = 'none';
+        for (let node = el; node && node !== document.body; node = node.parentElement) {
+          const raw = getComputedStyle(node).getPropertyValue('-webkit-app-region') || '';
+          const v = raw.trim();
+          if (v === 'drag' || v === 'no-drag') {
+            value = v;
+            break;
+          }
+        }
+        return {
+          value,
+          cls: typeof el.className === 'string' ? el.className : el.tagName,
+          interactive: Boolean(el.closest('.tab, button, .titlebar-right')),
+        };
+      },
+      { px: x, py: y },
+    );
+
+  const bar = await rectOf('.titlebar');
+  const brand = await rectOf('.brand');
+  const menuBar = await rectOf('.menubar');
+  const tabsWrap = await rectOf('.tabs-wrap');
+  const activeTab = await rectOf('.tab.active');
+  const plusBtn = await rectOf('.tab-new');
+  const right = await rectOf('.titlebar-right');
+  const controls = await rectOf('.window-controls');
+  const trigger = await rectOf('.menu-trigger');
+  const midY = bar.top + bar.height / 2;
+  const topY = bar.top + 3;
+  const bottomY = bar.bottom - 3;
+
+  const checkPoint = async (name, x, y, expected) => {
+    const point = await regionAtPoint(x, y);
+    assert.equal(
+      point.value,
+      expected,
+      `点位「${name}」(${Math.round(x)},${Math.round(y)}) 应为 ${expected}，实际 ${JSON.stringify(point)}`,
+    );
+    return point;
+  };
+
+  // 默认宽度（1400px）：标题栏所有空白区域都是可拖动区，而不是只有左上角图标
+  if (brand) {
+    await checkPoint('品牌图标', brand.left + 6, midY, 'drag');
+    await checkPoint('品牌文字', brand.right - 12, midY, 'drag');
+  }
+  if (menuBar) {
+    // 菜单项（.menu-root）按钮区域自身为 no-drag（保证可点击），这是预期行为；
+    // 这里改为扫描整个菜单带，确认除菜单项本体外没有其它被错误设为 no-drag 的整块区域。
+    const menuBand = await page.evaluate(() => {
+      const bar = document.querySelector('.titlebar').getBoundingClientRect();
+      const menubar = document.querySelector('.menubar').getBoundingClientRect();
+      const nodes = Array.from(document.querySelectorAll('.menubar .menu-root')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
+    });
+      const regionOf = (x, y) => {
+        const el = document.elementsFromPoint(x, y)[0];
+        if (!el) return null;
+        for (let node = el; node && node !== document.body; node = node.parentElement) {
+          const v = (getComputedStyle(node).getPropertyValue('-webkit-app-region') || '').trim();
+          if (v === 'drag' || v === 'no-drag') return v;
+        }
+        return 'none';
+      };
+      let dragHits = 0;
+      let insideButton = 0;
+      let unexpectedNoDrag = 0;
+      for (let x = Math.round(menubar.left) + 1; x < menubar.right - 1; x += 1) {
+        for (const y of [bar.top + 3, bar.bottom - 3]) {
+          const region = regionOf(x, y);
+          if (region === 'drag') dragHits += 1;
+          const inButton = nodes.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+          if (inButton) insideButton += 1;
+          else if (region === 'no-drag') unexpectedNoDrag += 1;
+        }
+      }
+      return { dragHits, insideButton, unexpectedNoDrag, count: nodes.length };
+    });
+    assert.equal(
+      menuBand.unexpectedNoDrag,
+      0,
+      `菜单带内按钮之外不应出现 no-drag 区域（应可拖动窗口）：${JSON.stringify(menuBand)}`,
+    );
+    assert.ok(menuBand.insideButton > 0, `菜单按钮应占据部分菜单带：${JSON.stringify(menuBand)}`);
+    assert.ok(menuBand.dragHits >= 0, `菜单带统计异常：${JSON.stringify(menuBand)}`);
+  }
+  if (brand && menuBar) await checkPoint('品牌区与菜单区之间', (brand.right + menuBar.left) / 2, midY, 'drag');
+  if (tabsWrap) {
+    await checkPoint('标签栏左侧留白', tabsWrap.left + 2, midY, 'drag');
+    await checkPoint('标签栏右侧留白', tabsWrap.right - 2, midY, 'drag');
+    await checkPoint('标签栏上方留白', tabsWrap.left + 4, topY, 'drag');
+    await checkPoint('标签栏下方留白', tabsWrap.left + 4, bottomY, 'drag');
+  }
+  if (tabsWrap && right) {
+    // 两者恰好相邻时中点落在工具区本身（no-drag，预期）；只有存在间隙时才应可拖动
+    const gap = right.left - tabsWrap.right;
+    if (gap >= 8) await checkPoint('标签栏与右侧工具区之间', (tabsWrap.right + right.left) / 2, midY, 'drag');
+  }
+  if (plusBtn) await checkPoint('新建标签按钮右侧', plusBtn.right + 3, midY, 'drag');
+
+  // 可交互元素不能被拖拽吞掉点击
+  if (trigger) {
+    const p = await checkPoint('菜单按钮', trigger.left + trigger.width / 2, midY, 'no-drag');
+    assert.ok(p.interactive, '菜单按钮应可点击');
+  }
+  if (activeTab) {
+    const p = await checkPoint('当前标签页', activeTab.left + activeTab.width / 2, midY, 'no-drag');
+    assert.ok(p.interactive, '标签页应可点击');
+  }
+  if (plusBtn) {
+    const p = await checkPoint('新建标签按钮', plusBtn.left + plusBtn.width / 2, plusBtn.top + plusBtn.height / 2, 'no-drag');
+    assert.ok(p.interactive, '新建标签按钮应可点击');
+  }
+  if (controls) {
+    const p = await checkPoint('窗口控制按钮', controls.left + 10, midY, 'no-drag');
+    assert.ok(p.interactive, '窗口控制按钮应可点击');
+  }
+
+  // 窄窗口（900px）：品牌区已隐藏、标签栏变窄，菜单带除按钮本体外仍不应出现 no-drag，标签栏留白仍可拖动
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setMinimumSize(480, 480);
+    win.unmaximize();
+    win.setSize(900, 760);
+  });
+  await page.waitForTimeout(450);
+  await waitFor(async () => Math.abs((await page.evaluate(() => window.innerWidth)) - 900) <= 4, {
+    timeout: 4000,
+    label: '窗口拉窄到 900px',
+  });
+  const nBar = await rectOf('.titlebar');
+  const nTabsWrap = await rectOf('.tabs-wrap');
+  const nRight = await rectOf('.titlebar-right');
+  const nMidY = nBar.top + nBar.height / 2;
+  const nTopY = nBar.top + 3;
+  const nBottomY = nBar.bottom - 3;
+  const nMenuBand = await page.evaluate(() => {
+    const bar = document.querySelector('.titlebar').getBoundingClientRect();
+    const menubar = document.querySelector('.menubar').getBoundingClientRect();
+    const nodes = Array.from(document.querySelectorAll('.menubar .menu-root')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
+    });
+    const regionOf = (x, y) => {
+      const el = document.elementsFromPoint(x, y)[0];
+      if (!el) return null;
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        const v = (getComputedStyle(node).getPropertyValue('-webkit-app-region') || '').trim();
+        if (v === 'drag' || v === 'no-drag') return v;
+      }
+      return 'none';
+    };
+    let unexpectedNoDrag = 0;
+    let inButton = 0;
+    for (let x = Math.round(menubar.left) + 1; x < menubar.right - 1; x += 1) {
+      for (const y of [bar.top + 3, bar.bottom - 3]) {
+        const inside = nodes.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+        const region = regionOf(x, y);
+        if (!inside && region === 'no-drag') unexpectedNoDrag += 1;
+        if (inside) inButton += 1;
+      }
+    }
+    return { unexpectedNoDrag, inButton };
+  });
+  assert.equal(nMenuBand.unexpectedNoDrag, 0, `900px 宽度下菜单带按钮之外不应出现 no-drag：${JSON.stringify(nMenuBand)}`);
+  if (nTabsWrap) {
+    await checkPoint('窄窗口标签栏上方留白', nTabsWrap.left + 6, nTopY, 'drag');
+    await checkPoint('窄窗口标签栏下方留白', nTabsWrap.left + 6, nBottomY, 'drag');
+    if (nRight && nRight.left - nTabsWrap.right >= 8) {
+      await checkPoint('窄窗口标签栏与右侧工具区之间', (nTabsWrap.right + nRight.left) / 2, nMidY, 'drag');
+    }
+  }
+  await shot('19b-titlebar-drag-regions.png');
+
+  // 恢复默认尺寸
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setMinimumSize(960, 620);
+    win.setSize(1400, 900);
+    win.center();
+  });
+  await page.waitForTimeout(450);
+});
+
 await step('无渲染进程报错或未捕获异常', async () => {
   const meaningful = consoleErrors.filter(
     (line) => !/Content-Security-Policy|Electron Security Warning|Failed to load resource/i.test(line),

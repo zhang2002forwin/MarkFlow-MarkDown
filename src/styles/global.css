@@ -330,9 +330,10 @@ a {
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
+/* 整条标题栏默认可拖动窗口；只有按钮、菜单项、标签页与右侧工具区本身不可拖动 */
 .titlebar button,
 .titlebar .menu-root,
-.titlebar .tabs-wrap,
+.titlebar .tab,
 .titlebar .titlebar-right {
   -webkit-app-region: no-drag;
 }
