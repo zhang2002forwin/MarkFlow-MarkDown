@@ -5,6 +5,7 @@ node_modules/
 dist/
 release/
 release-next/
+release-1*/
 public/vditor/
 
 # 本地数据与运行环境
